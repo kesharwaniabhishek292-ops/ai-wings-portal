@@ -93,6 +93,7 @@ export default function Home() {
   const containerRef = useRef(null);
   const currentFrameRef = useRef(1);
 
+  const bgOverlayRef = useRef(null);
   const overlay1Ref = useRef(null);
   const overlay2Ref = useRef(null);
   const overlay3Ref = useRef(null);
@@ -133,9 +134,12 @@ export default function Home() {
     const canvas = canvasRef.current;
     const ctx = canvas.getContext('2d');
     let animationFrameId;
+    
+    let currentFrame = 1;
+    let targetFrame = 1;
 
-    const renderFrame = () => {
-      const frameIndex = currentFrameRef.current - 1; 
+    const renderFrame = (frameToDraw) => {
+      const frameIndex = Math.max(0, Math.min(TOTAL_FRAMES - 1, frameToDraw - 1));
       const img = framesRef.current[frameIndex];
       
       if (img && img.complete && img.naturalWidth > 0) {
@@ -153,7 +157,7 @@ export default function Home() {
       canvas.width = window.innerWidth * dpr;
       canvas.height = window.innerHeight * dpr;
       ctx.scale(dpr, dpr);
-      renderFrame();
+      renderFrame(Math.round(currentFrame));
     };
 
     const handleScroll = () => {
@@ -168,36 +172,45 @@ export default function Home() {
       const maxScroll = containerHeight - windowHeight;
       
       const scrollFraction = Math.max(0, Math.min(1, scrolledPastTop / maxScroll));
-      const exactFrame = scrollFraction * (TOTAL_FRAMES - 1) + 1; 
-      const frameIndex = Math.round(exactFrame);
+      targetFrame = scrollFraction * (TOTAL_FRAMES - 1) + 1;
+    };
+
+    const tick = () => {
+      currentFrame += (targetFrame - currentFrame) * 0.12;
       
-      if (frameIndex !== currentFrameRef.current) {
-        currentFrameRef.current = frameIndex;
-        animationFrameId = requestAnimationFrame(renderFrame);
+      renderFrame(Math.round(currentFrame));
+
+      if (bgOverlayRef.current) {
+        if (currentFrame <= 30) {
+          bgOverlayRef.current.style.opacity = 0.75;
+        } else {
+          const t = (currentFrame - 30) / 90;
+          bgOverlayRef.current.style.opacity = Math.max(0.35, 0.75 - (0.40 * t));
+        }
       }
 
       if (overlay1Ref.current) {
-        if (exactFrame <= 10) {
+        if (currentFrame <= 10) {
           overlay1Ref.current.style.opacity = '';
         } else {
-          overlay1Ref.current.style.opacity = Math.max(0, 1 - (exactFrame - 10)/5);
+          overlay1Ref.current.style.opacity = Math.max(0, 1 - (currentFrame - 10)/5);
         }
       }
       
       if (overlay2Ref.current) {
-        if (exactFrame < 50 || exactFrame > 110) {
+        if (currentFrame < 50 || currentFrame > 110) {
           overlay2Ref.current.style.opacity = 0;
           overlay2Ref.current.style.transform = `translateY(120px) scale(0.85)`;
-        } else if (exactFrame <= 62) {
-          const t = (exactFrame - 50) / 12;
+        } else if (currentFrame <= 62) {
+          const t = (currentFrame - 50) / 12;
           const p = 1 - Math.pow(1 - t, 3);
           overlay2Ref.current.style.opacity = p;
           overlay2Ref.current.style.transform = `translateY(${120 * (1 - p)}px) scale(${0.85 + 0.15 * p})`;
-        } else if (exactFrame <= 100) {
+        } else if (currentFrame <= 100) {
           overlay2Ref.current.style.opacity = 1;
           overlay2Ref.current.style.transform = `translateY(0px) scale(1)`;
         } else {
-          const t = (exactFrame - 100) / 10;
+          const t = (currentFrame - 100) / 10;
           const p = t * t;
           overlay2Ref.current.style.opacity = 1 - p;
           overlay2Ref.current.style.transform = `translateY(${-40 * p}px) scale(1)`; 
@@ -205,8 +218,10 @@ export default function Home() {
       }
       
       if (overlay3Ref.current) {
-        overlay3Ref.current.style.opacity = exactFrame >= 100 ? 1 : exactFrame >= 95 ? (exactFrame - 95)/5 : 0;
+        overlay3Ref.current.style.opacity = currentFrame >= 100 ? 1 : currentFrame >= 95 ? (currentFrame - 95)/5 : 0;
       }
+
+      animationFrameId = requestAnimationFrame(tick);
     };
 
     window.addEventListener('resize', resizeCanvas);
@@ -214,6 +229,7 @@ export default function Home() {
 
     resizeCanvas();
     handleScroll();
+    tick();
 
     return () => {
       window.removeEventListener('resize', resizeCanvas);
@@ -243,11 +259,17 @@ export default function Home() {
         <div className="sticky top-0 left-0 w-full h-screen overflow-hidden">
           <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
           
+          {/* Dark Background Overlay */}
+          <div 
+            ref={bgOverlayRef}
+            className={`absolute inset-0 pointer-events-none transition-opacity duration-[1500ms] ease-out ${introVisible ? 'opacity-100' : 'opacity-0'}`}
+            style={{ backgroundColor: '#051F20', opacity: 0.75 }}
+          />
+
           {/* Overlay 1: Frame 1-10 */}
           <div 
             ref={overlay1Ref}
             className={`absolute inset-0 flex items-center justify-center pointer-events-none transition-opacity duration-[1500ms] ease-out ${introVisible ? 'opacity-100' : 'opacity-0'}`}
-            style={{ backgroundColor: 'rgba(5, 31, 32, 0.8)' }}
           >
             <h1 className="font-heading text-[72px] text-[#DAF1DE] tracking-wider text-center px-4 leading-tight">
               THE AI WINGS
@@ -263,7 +285,7 @@ export default function Home() {
             <img 
               src="/logo1.png" 
               alt="AI Wings Club Logo" 
-              className="w-64 h-64 object-contain drop-shadow-2xl"
+              className="w-[400px] h-auto object-contain drop-shadow-2xl"
             />
           </div>
 
