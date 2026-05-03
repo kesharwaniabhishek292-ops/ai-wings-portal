@@ -4,13 +4,16 @@ import axios from 'axios';
 
 export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState('alerts');
-  const [data, setData] = useState({ alerts: [], events: [], achievements: [] });
+  const [data, setData] = useState({ alerts: [], events: [], achievements: [], members: [] });
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
   
   const [alertForm, setAlertForm] = useState({ title: '', message: '' });
-  const [eventForm, setEventForm] = useState({ title: '', date: '', description: '' });
+  const [eventForm, setEventForm] = useState({ title: '', date: '', description: '', isUpcoming: true });
+  const [eventImages, setEventImages] = useState([]);
+  const [imagePreviews, setImagePreviews] = useState([]);
   const [achForm, setAchForm] = useState({ title: '', date: '', description: '' });
+  const [memberForm, setMemberForm] = useState({ name: '', role: '', photoUrl: '', memberType: 'Member' });
 
   const token = localStorage.getItem('aiwings_jwt');
 
@@ -22,17 +25,26 @@ export default function AdminDashboard() {
     fetchData();
   }, [token, navigate]);
 
+  // Cleanup object URLs to avoid memory leaks
+  useEffect(() => {
+    return () => {
+      imagePreviews.forEach(url => URL.revokeObjectURL(url));
+    };
+  }, [imagePreviews]);
+
   const fetchData = async () => {
     try {
-      const [al, ev, ac] = await Promise.all([
+      const [al, ev, ac, mb] = await Promise.all([
         axios.get('/api/alerts'),
         axios.get('/api/events'),
-        axios.get('/api/achievements')
+        axios.get('/api/achievements'),
+        axios.get('/api/members')
       ]);
       setData({
         alerts: Array.isArray(al.data) ? al.data : [],
         events: Array.isArray(ev.data) ? ev.data : [],
-        achievements: Array.isArray(ac.data) ? ac.data : []
+        achievements: Array.isArray(ac.data) ? ac.data : [],
+        members: Array.isArray(mb.data) ? mb.data : []
       });
     } catch (err) {
       console.error('Error fetching data');
@@ -53,6 +65,7 @@ export default function AdminDashboard() {
       });
       resetForm();
       fetchData();
+      alert('Posted successfully!');
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to post. Session might be expired.');
     }
@@ -70,6 +83,36 @@ export default function AdminDashboard() {
     }
   };
 
+  const handleEventImageChange = (e) => {
+    const files = Array.from(e.target.files);
+    setEventImages(files);
+    
+    // Generate previews
+    const previews = files.map(file => URL.createObjectURL(file));
+    setImagePreviews(previews);
+  };
+
+  const submitEvent = (e) => {
+    e.preventDefault();
+    const formData = new FormData();
+    formData.append('title', eventForm.title);
+    formData.append('date', eventForm.date);
+    formData.append('description', eventForm.description);
+    formData.append('isUpcoming', eventForm.isUpcoming);
+    
+    eventImages.forEach(file => {
+      formData.append('images', file);
+    });
+
+    handlePost('events', formData, () => {
+      setEventForm({ title: '', date: '', description: '', isUpcoming: true });
+      setEventImages([]);
+      setImagePreviews([]);
+      // Reset the file input visually
+      document.getElementById('eventImageInput').value = '';
+    });
+  };
+
   if (loading) return <div className="min-h-screen bg-[#051F20] text-[#DAF1DE] flex items-center justify-center font-heading text-2xl relative z-50">Verifying Access...</div>;
 
   return (
@@ -82,7 +125,7 @@ export default function AdminDashboard() {
         </div>
         
         <nav className="flex-1 p-4 space-y-2">
-          {['alerts', 'events', 'achievements'].map(tab => (
+          {['alerts', 'events', 'achievements', 'members'].map(tab => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -114,7 +157,7 @@ export default function AdminDashboard() {
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-8 items-start">
           
           {/* Post Form */}
-          <div className="xl:col-span-1 bg-[#163832] p-8 rounded-xl border border-[#235347] sticky top-8">
+          <div className="xl:col-span-1 bg-[#163832] p-8 rounded-xl border border-[#235347] sticky top-8 max-h-[85vh] overflow-y-auto overflow-x-hidden">
             <h2 className="font-heading text-2xl font-bold text-[#DAF1DE] mb-6">Create New</h2>
             
             {activeTab === 'alerts' && (
@@ -132,7 +175,7 @@ export default function AdminDashboard() {
             )}
 
             {activeTab === 'events' && (
-              <form onSubmit={e => { e.preventDefault(); handlePost('events', eventForm, () => setEventForm({title:'', date:'', description:''})); }} className="space-y-5">
+              <form onSubmit={submitEvent} className="space-y-5">
                 <div>
                   <label className="text-[#8EB69B] text-sm font-bold mb-1 block">Event Title</label>
                   <input required className="w-full bg-[#0B2B26] border border-[#235347] rounded-lg px-4 py-2.5 text-[#DAF1DE] outline-none focus:border-[#8EB69B]" value={eventForm.title} onChange={e=>setEventForm({...eventForm, title: e.target.value})} />
@@ -140,6 +183,31 @@ export default function AdminDashboard() {
                 <div>
                   <label className="text-[#8EB69B] text-sm font-bold mb-1 block">Date</label>
                   <input required type="date" className="w-full bg-[#0B2B26] border border-[#235347] rounded-lg px-4 py-2.5 text-[#DAF1DE] outline-none focus:border-[#8EB69B] color-scheme-dark" value={eventForm.date} onChange={e=>setEventForm({...eventForm, date: e.target.value})} />
+                </div>
+                <div>
+                  <label className="text-[#8EB69B] text-sm font-bold mb-1 block">Event Type</label>
+                  <select className="w-full bg-[#0B2B26] border border-[#235347] rounded-lg px-4 py-2.5 text-[#DAF1DE] outline-none focus:border-[#8EB69B]" value={eventForm.isUpcoming ? 'upcoming' : 'past'} onChange={e=>setEventForm({...eventForm, isUpcoming: e.target.value === 'upcoming'})}>
+                    <option value="upcoming">Upcoming</option>
+                    <option value="past">Past</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[#8EB69B] text-sm font-bold mb-1 block">Event Images</label>
+                  <input 
+                    id="eventImageInput"
+                    type="file" 
+                    accept="image/*" 
+                    multiple 
+                    onChange={handleEventImageChange}
+                    className="w-full bg-[#0B2B26] border border-[#235347] rounded-lg px-4 py-2.5 text-[#DAF1DE] outline-none focus:border-[#8EB69B] file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-[#8EB69B] file:text-[#051F20] hover:file:bg-[#DAF1DE] cursor-pointer"
+                  />
+                  {imagePreviews.length > 0 && (
+                    <div className="mt-4 flex gap-2 overflow-x-auto pb-2 custom-scrollbar">
+                      {imagePreviews.map((preview, idx) => (
+                        <img key={idx} src={preview} alt={`Preview ${idx}`} className="h-16 w-16 object-cover rounded border border-[#235347] shrink-0" />
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="text-[#8EB69B] text-sm font-bold mb-1 block">Description</label>
@@ -166,6 +234,31 @@ export default function AdminDashboard() {
                 <button type="submit" className="w-full bg-[#8EB69B] text-[#051F20] font-bold py-3 rounded-lg hover:bg-[#DAF1DE] transition-colors mt-2">Post Achievement</button>
               </form>
             )}
+
+            {activeTab === 'members' && (
+              <form onSubmit={e => { e.preventDefault(); handlePost('members', memberForm, () => setMemberForm({name:'', role:'', photoUrl:'', memberType:'Member'})); }} className="space-y-5">
+                <div>
+                  <label className="text-[#8EB69B] text-sm font-bold mb-1 block">Name</label>
+                  <input required className="w-full bg-[#0B2B26] border border-[#235347] rounded-lg px-4 py-2.5 text-[#DAF1DE] outline-none focus:border-[#8EB69B]" value={memberForm.name} onChange={e=>setMemberForm({...memberForm, name: e.target.value})} />
+                </div>
+                <div>
+                  <label className="text-[#8EB69B] text-sm font-bold mb-1 block">Role</label>
+                  <input required className="w-full bg-[#0B2B26] border border-[#235347] rounded-lg px-4 py-2.5 text-[#DAF1DE] outline-none focus:border-[#8EB69B]" value={memberForm.role} onChange={e=>setMemberForm({...memberForm, role: e.target.value})} />
+                </div>
+                <div>
+                  <label className="text-[#8EB69B] text-sm font-bold mb-1 block">Photo URL (Optional)</label>
+                  <input className="w-full bg-[#0B2B26] border border-[#235347] rounded-lg px-4 py-2.5 text-[#DAF1DE] outline-none focus:border-[#8EB69B]" value={memberForm.photoUrl} onChange={e=>setMemberForm({...memberForm, photoUrl: e.target.value})} placeholder="Leaves empty for default avatar" />
+                </div>
+                <div>
+                  <label className="text-[#8EB69B] text-sm font-bold mb-1 block">Member Type</label>
+                  <select className="w-full bg-[#0B2B26] border border-[#235347] rounded-lg px-4 py-2.5 text-[#DAF1DE] outline-none focus:border-[#8EB69B]" value={memberForm.memberType} onChange={e=>setMemberForm({...memberForm, memberType: e.target.value})}>
+                    <option value="Leader">Leader</option>
+                    <option value="Member">Member</option>
+                  </select>
+                </div>
+                <button type="submit" className="w-full bg-[#8EB69B] text-[#051F20] font-bold py-3 rounded-lg hover:bg-[#DAF1DE] transition-colors mt-2">Add Member</button>
+              </form>
+            )}
           </div>
 
           {/* List View */}
@@ -179,9 +272,30 @@ export default function AdminDashboard() {
               data[activeTab].map(item => (
                 <div key={item.id} className="bg-[#0B2B26] border border-[#235347] rounded-xl p-6 flex justify-between items-start gap-6 hover:border-[#8EB69B] transition-colors">
                   <div className="flex-1">
-                    <h3 className="font-heading font-bold text-[#DAF1DE] text-xl">{item.title}</h3>
+                    <h3 className="font-heading font-bold text-[#DAF1DE] text-xl">
+                      {item.title || item.name} 
+                      {activeTab === 'events' && (
+                        <span className={`ml-3 text-xs px-2 py-1 rounded-full font-bold uppercase tracking-wider ${item.isUpcoming ? 'bg-green-900/50 text-green-400' : 'bg-gray-800 text-gray-400'}`}>
+                          {item.isUpcoming ? 'Upcoming' : 'Past'}
+                        </span>
+                      )}
+                      {activeTab === 'members' && (
+                        <span className="ml-3 text-xs bg-[#8EB69B]/20 text-[#8EB69B] px-2 py-1 rounded-full font-bold uppercase tracking-wider">
+                          {item.memberType}
+                        </span>
+                      )}
+                    </h3>
                     {item.date && <div className="inline-block bg-[#163832] text-[#8EB69B] text-xs font-mono px-2 py-1 rounded mt-2 mb-3 border border-[#235347]">{new Date(item.date).toLocaleDateString()}</div>}
-                    <p className="font-body text-[#DAF1DE]/80 leading-relaxed">{item.message || item.description}</p>
+                    {item.role && <div className="text-[#8EB69B] font-bold text-sm mt-1">{item.role}</div>}
+                    <p className="font-body text-[#DAF1DE]/80 leading-relaxed mt-2">{item.message || item.description}</p>
+                    
+                    {activeTab === 'events' && item.imagePaths && item.imagePaths.length > 0 && (
+                      <div className="mt-4 flex gap-2 overflow-x-auto pb-2">
+                        {item.imagePaths.map((imgPath, idx) => (
+                          <img key={idx} src={`http://localhost:5000/uploads/${imgPath}`} alt="Event image" className="h-16 w-16 object-cover rounded border border-[#235347] shrink-0" />
+                        ))}
+                      </div>
+                    )}
                   </div>
                   <button 
                     onClick={() => handleDelete(activeTab, item.id)}

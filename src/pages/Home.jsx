@@ -52,6 +52,7 @@ export default function Home() {
   const [introVisible, setIntroVisible] = useState(false);
   const [alerts, setAlerts] = useState([]);
   const [events, setEvents] = useState([]);
+  const [leaders, setLeaders] = useState([]);
 
   useEffect(() => {
     const fetchAlerts = async () => {
@@ -84,8 +85,20 @@ export default function Home() {
       }
     };
 
+    const fetchLeaders = async () => {
+      try {
+        const res = await axios.get('/api/members');
+        if (Array.isArray(res.data)) {
+          setLeaders(res.data.filter(m => m.memberType === 'Leader'));
+        }
+      } catch (err) {
+        setLeaders([]);
+      }
+    };
+
     fetchAlerts();
     fetchEvents();
+    fetchLeaders();
   }, []);
   
   const canvasRef = useRef(null);
@@ -354,36 +367,104 @@ export default function Home() {
       {/* SECTION 3 — Events Preview */}
       <section className="bg-[#051F20] py-24 relative z-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-end mb-12">
-            <div>
-              <h2 className="font-heading text-4xl font-bold text-[#DAF1DE] mb-2">Upcoming Events</h2>
-              <p className="font-body text-[#8EB69B] text-lg">Don't miss out on what's happening</p>
-            </div>
-            <Link to="/events" className="text-[#DAF1DE] hover:text-[#8EB69B] font-body font-semibold transition-colors border-b border-transparent hover:border-[#8EB69B] pb-1 text-lg">
-              View All →
-            </Link>
+          <div className="text-center mb-16">
+            <h2 className="font-heading text-4xl font-bold text-[#DAF1DE] inline-block relative">
+              Upcoming Events
+              <div className="absolute -bottom-3 left-1/4 w-1/2 h-1 bg-[#8EB69B] rounded-full"></div>
+            </h2>
           </div>
           
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {Array.isArray(events) && events.map((ev) => (
-              <div key={ev._id || ev.title} className="bg-[#163832] border border-[#235347] rounded-xl p-8 transition-all duration-300 hover:shadow-[0_8px_30px_rgba(142,182,155,0.15)] hover:-translate-y-2 group flex flex-col">
-                <div className="text-[#8EB69B] font-mono text-sm mb-4 font-semibold tracking-wider uppercase">
-                  {new Date(ev.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+            {Array.isArray(events) && events.slice(0, 3).map((ev) => (
+              <Link to="/events" key={ev._id || ev.title} className="bg-[#163832] border border-[#235347] rounded-xl overflow-hidden transition-all duration-300 hover:shadow-[0_8px_30px_rgba(142,182,155,0.15)] hover:-translate-y-2 group flex flex-col h-full">
+                {ev.imagePaths && ev.imagePaths.length > 0 ? (
+                  <img 
+                    src={`http://localhost:5000/uploads/${ev.imagePaths[0]}`} 
+                    alt={ev.title} 
+                    className="w-full h-[220px] object-cover group-hover:scale-105 transition-transform duration-500"
+                  />
+                ) : (
+                  <div className="w-full h-[220px] bg-[#0B2B26] border-b border-[#235347] flex items-center justify-center p-6 text-center">
+                    <span className="font-heading text-xl text-[#8EB69B] opacity-50 font-bold">{ev.title}</span>
+                  </div>
+                )}
+                <div className="p-6 flex flex-col flex-grow">
+                  <div className="text-[#8EB69B] font-mono text-xs font-semibold uppercase tracking-wider mb-2">
+                    {ev.isUpcoming !== false ? 'Upcoming Event' : 'Past Event'}
+                  </div>
+                  <h3 className="font-heading text-xl font-bold text-[#DAF1DE] mb-2 group-hover:text-white transition-colors">{ev.title}</h3>
+                  <div className="text-[#8EB69B] font-mono text-sm mt-auto">
+                    {new Date(ev.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                  </div>
                 </div>
-                <h3 className="font-heading text-2xl font-bold text-[#DAF1DE] mb-4 group-hover:text-white transition-colors">{ev.title}</h3>
-                <p className="font-body text-[#DAF1DE] opacity-80 leading-relaxed mb-8 flex-grow">
-                  {ev.description}
-                </p>
-                <Link to="/events" className="text-[#8EB69B] font-semibold group-hover:text-[#DAF1DE] transition-colors inline-flex items-center gap-2 mt-auto">
-                  Learn more <span>→</span>
-                </Link>
-              </div>
+              </Link>
             ))}
+          </div>
+          
+          <div className="mt-16 text-center">
+            <Link to="/events" className="inline-block bg-[#8EB69B] text-[#051F20] font-bold py-3 px-8 rounded-lg hover:bg-[#DAF1DE] transition-colors duration-200">
+              View All Events →
+            </Link>
           </div>
         </div>
       </section>
 
-      {/* SECTION 4 — Newsletter CTA */}
+      {/* SECTION 4 — Leaders Preview */}
+      <section className="bg-[#0B2B26] py-24 relative z-10 border-t border-[#235347]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center mb-16">
+            <h2 className="font-heading text-4xl font-bold text-[#DAF1DE] inline-block relative">
+              Meet Our Leaders
+              <div className="absolute -bottom-3 left-1/4 w-1/2 h-1 bg-[#8EB69B] rounded-full"></div>
+            </h2>
+          </div>
+          
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
+            {(!Array.isArray(leaders) || leaders.length === 0) ? (
+              [1, 2, 3].map((num) => (
+                <div key={num} className="flex flex-col items-center group">
+                  <div className="w-[100px] h-[100px] rounded-full overflow-hidden border-4 border-[#235347] group-hover:border-[#8EB69B] transition-colors duration-300 mb-4 shadow-lg">
+                    <img 
+                      src={`https://ui-avatars.com/api/?name=Leader+${num}&background=163832&color=DAF1DE`} 
+                      alt="Leader" 
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <h3 className="font-heading text-lg font-bold text-[#DAF1DE] text-center mb-2">Leader {num}</h3>
+                  <div className="bg-[#8EB69B] text-[#051F20] font-bold text-[10px] px-3 py-1 rounded-full tracking-wide uppercase text-center">
+                    Core Team
+                  </div>
+                </div>
+              ))
+            ) : (
+              leaders.slice(0, 4).map((leader) => (
+                <div key={leader.id || leader._id} className="flex flex-col items-center group">
+                  <div className="w-[100px] h-[100px] rounded-full overflow-hidden border-4 border-[#235347] group-hover:border-[#8EB69B] transition-colors duration-300 mb-4 shadow-lg">
+                    <img 
+                      src={leader.photoUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(leader.name)}&background=163832&color=DAF1DE`} 
+                      alt={leader.name} 
+                      className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
+                      onError={(e) => { e.target.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(leader.name)}&background=163832&color=DAF1DE`; }}
+                    />
+                  </div>
+                  <h3 className="font-heading text-lg font-bold text-[#DAF1DE] text-center mb-2">{leader.name}</h3>
+                  <div className="bg-[#8EB69B] text-[#051F20] font-bold text-[10px] px-3 py-1 rounded-full tracking-wide uppercase text-center">
+                    {leader.role}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+          
+          <div className="mt-16 text-center">
+            <Link to="/team" className="inline-block border border-[#8EB69B] text-[#8EB69B] font-bold py-3 px-8 rounded-lg hover:bg-[#8EB69B] hover:text-[#051F20] transition-colors duration-200">
+              Meet The Full Team →
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 5 — Newsletter CTA */}
       <section className="bg-[#0B2B26] py-24 relative z-10 border-t border-[#235347]">
         <div className="max-w-4xl mx-auto px-4 text-center">
           <h2 className="font-heading text-5xl font-bold text-[#DAF1DE] mb-6">Stay in the Loop</h2>

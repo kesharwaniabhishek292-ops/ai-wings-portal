@@ -4,6 +4,7 @@ const jwt = require('jsonwebtoken');
 const nodemailer = require('nodemailer');
 const fs = require('fs');
 const path = require('path');
+const multer = require('multer');
 require('dotenv').config();
 
 const authMiddleware = require('./middleware/authMiddleware');
@@ -14,6 +15,27 @@ const PORT = process.env.PORT || 5000;
 // Enable CORS for Vite frontend
 app.use(cors({ origin: 'http://localhost:5173' }));
 app.use(express.json());
+
+// Setup uploads directory
+const uploadsDir = path.join(__dirname, 'uploads');
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+}
+
+// Serve static uploads
+app.use('/uploads', express.static(uploadsDir));
+
+// Multer setup
+const storage = multer.diskStorage({
+  destination: function (req, file, cb) {
+    cb(null, uploadsDir);
+  },
+  filename: function (req, file, cb) {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    cb(null, uniqueSuffix + '-' + file.originalname);
+  }
+});
+const upload = multer({ storage: storage });
 
 // Helper for JSON read/write
 const readData = (filename) => {
@@ -64,13 +86,29 @@ app.delete('/api/alerts/:id', authMiddleware, (req, res) => {
 
 // --- EVENTS ROUTES ---
 app.get('/api/events', (req, res) => {
-  res.json(readData('events.json'));
+  const events = readData('events.json');
+  const sortedEvents = events.sort((a, b) => new Date(b.date) - new Date(a.date));
+  res.json(sortedEvents);
 });
 
-app.post('/api/events', authMiddleware, (req, res) => {
-  const { title, date, description } = req.body;
+app.post('/api/events', authMiddleware, upload.array('images'), (req, res) => {
+  const { title, date, description, isUpcoming } = req.body;
+  
+  // Handle parsing string boolean from FormData
+  const isUpcomingBool = isUpcoming === 'true' || isUpcoming === true;
+  
+  // Extract filenames from uploaded files
+  const imagePaths = req.files ? req.files.map(file => file.filename) : [];
+
   const events = readData('events.json');
-  const newEvent = { id: Date.now(), title, date, description };
+  const newEvent = { 
+    id: Date.now(), 
+    title, 
+    date, 
+    description, 
+    isUpcoming: isUpcomingBool,
+    imagePaths 
+  };
   events.push(newEvent);
   writeData('events.json', events);
   res.status(201).json(newEvent);
@@ -79,6 +117,7 @@ app.post('/api/events', authMiddleware, (req, res) => {
 app.delete('/api/events/:id', authMiddleware, (req, res) => {
   const events = readData('events.json');
   const newEvents = events.filter(a => a.id.toString() !== req.params.id);
+  // Ideally, we would also delete the associated image files here using fs.unlink
   writeData('events.json', newEvents);
   res.json({ message: 'Deleted successfully' });
 });
@@ -101,6 +140,27 @@ app.delete('/api/achievements/:id', authMiddleware, (req, res) => {
   const achievements = readData('achievements.json');
   const newAchievements = achievements.filter(a => a.id.toString() !== req.params.id);
   writeData('achievements.json', newAchievements);
+  res.json({ message: 'Deleted successfully' });
+});
+
+// --- MEMBERS ROUTES ---
+app.get('/api/members', (req, res) => {
+  res.json(readData('members.json'));
+});
+
+app.post('/api/members', authMiddleware, (req, res) => {
+  const { name, role, photoUrl, memberType } = req.body;
+  const members = readData('members.json');
+  const newMember = { id: Date.now(), name, role, photoUrl, memberType };
+  members.push(newMember);
+  writeData('members.json', members);
+  res.status(201).json(newMember);
+});
+
+app.delete('/api/members/:id', authMiddleware, (req, res) => {
+  const members = readData('members.json');
+  const newMembers = members.filter(a => a.id.toString() !== req.params.id);
+  writeData('members.json', newMembers);
   res.json({ message: 'Deleted successfully' });
 });
 

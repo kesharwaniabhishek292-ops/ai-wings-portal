@@ -21,6 +21,7 @@ export default function Header() {
     { name: 'Home', path: '/' },
     { name: 'Events', path: '/events' },
     { name: 'Alerts', path: '/alerts' },
+    { name: 'Team', path: '/team' },
     { name: 'Newsletter', path: '/newsletter' },
     { name: 'Contact', path: '/contact' },
   ];
